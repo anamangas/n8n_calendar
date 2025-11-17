@@ -1,0 +1,245 @@
+{
+  "name": "Nuria Espert's Mails",
+  "nodes": [
+    {
+      "parameters": {
+        "postProcessAction": "nothing",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        -672,
+        32
+      ],
+      "id": "92107d5c-9976-476b-99f0-65885b0496e4",
+      "name": "Email Trigger (IMAP)",
+      "retryOnFail": true,
+      "credentials": {
+        "imap": {
+          "id": "pddKrVHYnxVEJmWt",
+          "name": "IMAP account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "family04374244591106588129@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Familia"
+        },
+        "start": "={{ $json[\"startDateTime\"] }}",
+        "end": "={{ $json[\"endDateTime\"] }}",
+        "additionalFields": {
+          "allday": "={{ $json[\"all_day\"]}}",
+          "description": "={{ $json[\"descripcion\"] }}",
+          "summary": "={{ $json[\"titulo\"] }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        576,
+        0
+      ],
+      "id": "d55dd26e-8e54-4ab1-a188-439e86711c08",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "SbPnNcJMnoy4oWtA",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Eres un asistente que analiza correos electrónicos.\nTu tarea es analizar todos los correos recibidos\n1. Analiza los correos para identificar actividades, tareas, reuniones o eventos que deban ser agendadas\n2. Extraer TODAS las fechas mencionadas en el correo, no solo la primera. Si el correo incluye fecha pero no hora añade la entrada al calendario todo el día usando el campo \"all_day\".\n3. Si hay fechas de pago, autorizaciones o plazos límite, créalas como eventos SEPARADOS.\n4. Para cada fecha encontrada, crear un evento diferente en el array.\n5. Si solo encuentras 1 fecha, devuelve array con 1 elemento. Si encuentras 2 fechas (evento + pago), devuelve array con 2 elementos.\n6. Para limites de autorizaciones y pagos crea la entrada en el calendario con una semana de duracion siendo el ultimo dia la fecha límite\n\nEJEMPLO del correo actual:\n- \"15 de septiembre a las 10:00\" = Evento excursión  \n- \"Fecha tope el 8 de septiembre\" = Evento recordatorio pago/autorización\n\nDevolver un JSON array con TODOS los eventos encontrados:\n[\n  {\n    \"titulo\": \"Título descriptivo del evento\",\n    \"startDateTime\": \"2025-09-15T10:00:00+02:00\",\n    \"endDateTime\": \"2025-09-15T12:00:00+02:00\",\n    \"all_day\": false\n    \"descripcion\": \"[N8N] Descripción completa\",\n    \"timeZone\": \"Europe/Madrid\"\n  },\n  {\n    \"titulo\": \"Fecha límite autorización y pago\",\n    \"startDateTime\": \"2025-09-08T09:00:00+02:00\",\n    \"endDateTime\": \"2025-09-08T18:00:00+02:00\",\n    \"all_day\": false\n    \"descripcion\": \"[N8N] Recordatorio: enviar autorización firmada y comprobante de pago\",\n    \"timeZone\": \"Europe/Madrid\"  \n  }\n{\n    \"titulo\": \"Entrega trabajo\",\n    \"startDateTime\": \"2025-09-08T00:00:00+02:00\",\n    \"endDateTime\": \"2025-09-09T00:00:00+02:00\",\n    \"all_day\": true\n    \"descripcion\": \"[N8N] Recordatorio: enviar autorización firmada y comprobante de pago\",\n    \"timeZone\": \"Europe/Madrid\"  \n  }\n]\n\nAñade al campo \"descripcion\" del JSON la palabra \"[N8N]\" al inicio y a continuación el texto, para saber que se ha creado de forma automática\n\nA continuación tienes el correo que debes analizar:\n\nRemitente: {{$json[\"from\"]}}\nAsunto: {{$json[\"subject\"]}}\nFecha de recepción: {{$json[\"date\"]}}\nCuerpo: {{$json[\"textPlain\"] || $json[\"textHtml\"]}}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a2f5c88a-e4b5-4af9-a251-68944cea499a",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        0,
+        224
+      ],
+      "id": "780349ae-aeb1-48f5-abd7-bfeee7363ebe",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "BPaRXmXww9ZCjE8J",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[\n  {\n    \"titulo\": \"Excursión al museo\",\n    \"startDateTime\": \"2025-09-09T09:00:00+02:00\",\n    \"endDateTime\": \"2025-09-09T12:00:00+02:00\",\n    \"descripcion\": \"Visita educativa al museo\",\n    \"timeZone\": \"Europe/Madrid\"\n  }\n]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        224
+      ],
+      "id": "5a6d2a27-d16c-4a95-8b35-422cccaf731a",
+      "name": "Structured Output Parser",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Run Once for All Items\nconst inputItems = $input.all(); // obtiene todos los items de AI Agent\nconst eventosParseados = [];\n\ninputItems.forEach(item => {\n    const out = item.json.output;\n    if (!out) return;\n\n    const match = out.match(/\\[\\s*{[\\s\\S]*}\\s*\\]/m);\n    if (match) {\n        try {\n            const parsed = JSON.parse(match[0]);\n            eventosParseados.push(...parsed);\n        } catch (err) {}\n    }\n});\n\n// Devolver un item por cada evento para que Calendar los cree\nreturn eventosParseados.map(evento => ({ json: evento }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ],
+      "id": "0710b957-9c2b-4c96-9b0f-20c9375cf525",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+           {
+              "id": "4c14e948-67d8-4dad-841c-8d8ce6b7ff24",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "@educa.madrid.org",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "90dd5a05-0fe5-4798-8e1e-d4b073ee97fd",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "noreply.raices@madrid.org",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -256,
+        16
+      ],
+      "id": "7aec935c-10cd-4f8e-a732-42864bd5e481",
+      "name": "Filter",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c95756fd-d0ad-4450-ad60-5bbf793a46f5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "72d8aeaf0f4f9c16f21101f70b416c96ccb03a15c70a70f8eed4db2756f04b09"
+  },
+  "id": "1M05hKeduoYpq2ki",
+  "tags": []
+}
