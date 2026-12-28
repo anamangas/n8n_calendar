@@ -14,27 +14,19 @@
       ],
       "id": "92107d5c-9976-476b-99f0-65885b0496e4",
       "name": "Email Trigger (IMAP)",
-      "retryOnFail": true,
-      "credentials": {
-        "imap": {
-          "id": "pddKrVHYnxVEJmWt",
-          "name": "IMAP account"
-        }
-      },
-      "onError": "continueErrorOutput"
+      "retryOnFail": true
     },
     {
       "parameters": {
         "calendar": {
           "__rl": true,
-          "value": "family04374244591106588129@group.calendar.google.com",
-          "mode": "list",
-          "cachedResultName": "Familia"
+          "value": "={{ $env.GOOGLE_CALENDAR_ID }}",
+          "mode": "id"
         },
         "start": "={{ $json[\"startDateTime\"] }}",
         "end": "={{ $json[\"endDateTime\"] }}",
         "additionalFields": {
-          "allday": "={{ $json[\"all_day\"]}}",
+          "allday": "={{ $json[\"all_day\"] ? \"yes\" : \"no\" }}",
           "description": "={{ $json[\"descripcion\"] }}",
           "summary": "={{ $json[\"titulo\"] }}"
         }
@@ -47,18 +39,13 @@
       ],
       "id": "d55dd26e-8e54-4ab1-a188-439e86711c08",
       "name": "Create an event",
-      "credentials": {
-        "googleCalendarOAuth2Api": {
-          "id": "SbPnNcJMnoy4oWtA",
-          "name": "Google Calendar account"
-        }
-      }
+      "retryOnFail": true
     },
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Eres un asistente que analiza correos electrónicos.\nTu tarea es analizar todos los correos recibidos\n1. Analiza los correos para identificar actividades, tareas, reuniones o eventos que deban ser agendadas\n2. Extraer TODAS las fechas mencionadas en el correo, no solo la primera. Si el correo incluye fecha pero no hora añade la entrada al calendario todo el día usando el campo \"all_day\".\n3. Si hay fechas de pago, autorizaciones o plazos límite, créalas como eventos SEPARADOS.\n4. Para cada fecha encontrada, crear un evento diferente en el array.\n5. Si solo encuentras 1 fecha, devuelve array con 1 elemento. Si encuentras 2 fechas (evento + pago), devuelve array con 2 elementos.\n6. Para limites de autorizaciones y pagos crea la entrada en el calendario con una semana de duracion siendo el ultimo dia la fecha límite\n\nEJEMPLO del correo actual:\n- \"15 de septiembre a las 10:00\" = Evento excursión  \n- \"Fecha tope el 8 de septiembre\" = Evento recordatorio pago/autorización\n\nDevolver un JSON array con TODOS los eventos encontrados:\n[\n  {\n    \"titulo\": \"Título descriptivo del evento\",\n    \"startDateTime\": \"2025-09-15T10:00:00+02:00\",\n    \"endDateTime\": \"2025-09-15T12:00:00+02:00\",\n    \"all_day\": false\n    \"descripcion\": \"[N8N] Descripción completa\",\n    \"timeZone\": \"Europe/Madrid\"\n  },\n  {\n    \"titulo\": \"Fecha límite autorización y pago\",\n    \"startDateTime\": \"2025-09-08T09:00:00+02:00\",\n    \"endDateTime\": \"2025-09-08T18:00:00+02:00\",\n    \"all_day\": false\n    \"descripcion\": \"[N8N] Recordatorio: enviar autorización firmada y comprobante de pago\",\n    \"timeZone\": \"Europe/Madrid\"  \n  }\n{\n    \"titulo\": \"Entrega trabajo\",\n    \"startDateTime\": \"2025-09-08T00:00:00+02:00\",\n    \"endDateTime\": \"2025-09-09T00:00:00+02:00\",\n    \"all_day\": true\n    \"descripcion\": \"[N8N] Recordatorio: enviar autorización firmada y comprobante de pago\",\n    \"timeZone\": \"Europe/Madrid\"  \n  }\n]\n\nAñade al campo \"descripcion\" del JSON la palabra \"[N8N]\" al inicio y a continuación el texto, para saber que se ha creado de forma automática\n\nA continuación tienes el correo que debes analizar:\n\nRemitente: {{$json[\"from\"]}}\nAsunto: {{$json[\"subject\"]}}\nFecha de recepción: {{$json[\"date\"]}}\nCuerpo: {{$json[\"textPlain\"] || $json[\"textHtml\"]}}",
-        "hasOutputParser": true,
+        "text": "=Eres un asistente que analiza correos electrónicos escolares para agendar eventos en Google Calendar.\n\nREGLAS:\n1. Analiza el correo para identificar actividades, tareas, excursiones, reuniones, entregas o plazos que deban agendarse.\n2. Si el correo es meramente informativo y NO contiene ninguna fecha, actividad ni plazo que agendar, devuelve un array JSON vacío: [].\n3. Extrae TODAS las fechas relevantes mencionadas en el correo, no solo la primera. Crea un objeto separado en el array para cada una.\n4. Si un evento tiene fecha pero NO hora concreta, márcalo con \"all_day\": true. Para eventos \"all_day\": true, usa fechas en formato YYYY-MM-DD donde endDateTime sea el día siguiente al último día del evento (fin exclusivo de Google Calendar).\n5. Si hay fechas límite de pagos o autorizaciones, créalas como un evento SEPARADO de día completo (\"all_day\": true) con una duración de 7 días naturales terminando en la fecha límite (por ejemplo, si el plazo límite es el 8 de septiembre, startDateTime es \"2025-09-02\" y endDateTime es \"2025-09-09\").\n6. Usa la \"Fecha de recepción\" para resolver el año y cualquier fecha relativa (\"mañana\", \"el próximo viernes\", etc.).\n7. Usa siempre la zona horaria Europe/Madrid aplicando el offset correcto según la fecha del evento (+01:00 en horario de invierno CET, +02:00 en horario de verano CEST).\n8. Añade siempre el prefijo \"[N8N] \" al inicio del campo \"descripcion\".\n9. Responde EXCLUSIVAMENTE con un JSON array válido, sin texto adicional ni bloques markdown.\n\nEJEMPLO DE SALIDA VÁLIDA:\n[\n  {\n    \"titulo\": \"Excursión al museo\",\n    \"startDateTime\": \"2025-09-15T10:00:00+02:00\",\n    \"endDateTime\": \"2025-09-15T12:00:00+02:00\",\n    \"all_day\": false,\n    \"descripcion\": \"[N8N] Excursión escolar al museo a las 10:00.\",\n    \"timeZone\": \"Europe/Madrid\"\n  },\n  {\n    \"titulo\": \"Fecha límite autorización y pago excursión\",\n    \"startDateTime\": \"2025-09-02\",\n    \"endDateTime\": \"2025-09-09\",\n    \"all_day\": true,\n    \"descripcion\": \"[N8N] Recordatorio: entregar autorización firmada y justificante de pago antes del 8 de septiembre.\",\n    \"timeZone\": \"Europe/Madrid\"\n  },\n  {\n    \"titulo\": \"Entrega de trabajo\",\n    \"startDateTime\": \"2025-11-12\",\n    \"endDateTime\": \"2025-11-13\",\n    \"all_day\": true,\n    \"descripcion\": \"[N8N] Fecha de entrega del trabajo escolar.\",\n    \"timeZone\": \"Europe/Madrid\"\n  }\n]\n\nA continuación tienes el correo que debes analizar:\n\nRemitente: {{$json[\"from\"]}}\nAsunto: {{$json[\"subject\"]}}\nFecha de recepción: {{$json[\"date\"]}}\nCuerpo: {{$json[\"textPlain\"] || $json[\"textHtml\"]}}",
+        "hasOutputParser": false,
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
@@ -82,31 +69,11 @@
         224
       ],
       "id": "780349ae-aeb1-48f5-abd7-bfeee7363ebe",
-      "name": "Google Gemini Chat Model",
-      "credentials": {
-        "googlePalmApi": {
-          "id": "BPaRXmXww9ZCjE8J",
-          "name": "Google Gemini(PaLM) Api account"
-        }
-      }
+      "name": "Google Gemini Chat Model"
     },
     {
       "parameters": {
-        "jsonSchemaExample": "[\n  {\n    \"titulo\": \"Excursión al museo\",\n    \"startDateTime\": \"2025-09-09T09:00:00+02:00\",\n    \"endDateTime\": \"2025-09-09T12:00:00+02:00\",\n    \"descripcion\": \"Visita educativa al museo\",\n    \"timeZone\": \"Europe/Madrid\"\n  }\n]"
-      },
-      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
-      "typeVersion": 1.3,
-      "position": [
-        144,
-        224
-      ],
-      "id": "5a6d2a27-d16c-4a95-8b35-422cccaf731a",
-      "name": "Structured Output Parser",
-      "disabled": true
-    },
-    {
-      "parameters": {
-        "jsCode": "// Run Once for All Items\nconst inputItems = $input.all(); // obtiene todos los items de AI Agent\nconst eventosParseados = [];\n\ninputItems.forEach(item => {\n    const out = item.json.output;\n    if (!out) return;\n\n    const match = out.match(/\\[\\s*{[\\s\\S]*}\\s*\\]/m);\n    if (match) {\n        try {\n            const parsed = JSON.parse(match[0]);\n            eventosParseados.push(...parsed);\n        } catch (err) {}\n    }\n});\n\n// Devolver un item por cada evento para que Calendar los cree\nreturn eventosParseados.map(evento => ({ json: evento }));"
+        "jsCode": "// Run Once for All Items\nconst inputItems = $input.all();\nconst eventosParseados = [];\n\nfunction extractJsonArray(raw) {\n  if (Array.isArray(raw)) return raw;\n  if (raw && typeof raw === 'object') {\n    if (Array.isArray(raw.events)) return raw.events;\n    if (Array.isArray(raw.eventos)) return raw.eventos;\n    return [raw];\n  }\n  if (typeof raw !== 'string') {\n    throw new Error(`Salida inesperada del AI Agent (tipo ${typeof raw})`);\n  }\n\n  // Limpiar posibles bloques markdown ```json ... ```\n  let cleaned = raw.trim();\n  const fenceMatch = cleaned.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\n  if (fenceMatch) {\n    cleaned = fenceMatch[1].trim();\n  }\n\n  // Intentar parseo directo primero\n  try {\n    const direct = JSON.parse(cleaned);\n    if (Array.isArray(direct)) return direct;\n    if (direct && Array.isArray(direct.events)) return direct.events;\n    if (direct && Array.isArray(direct.eventos)) return direct.eventos;\n  } catch (_) {}\n\n  // Buscar el primer array JSON balanceado\n  const startIdx = cleaned.indexOf('[');\n  if (startIdx === -1) {\n    throw new Error(`No se encontró un array JSON en la salida del AI Agent: ${cleaned.slice(0, 200)}`);\n  }\n\n  let depth = 0;\n  let inString = false;\n  let escape = false;\n  let endIdx = -1;\n\n  for (let i = startIdx; i < cleaned.length; i++) {\n    const ch = cleaned[i];\n    if (inString) {\n      if (escape) {\n        escape = false;\n      } else if (ch === '\\\\') {\n        escape = true;\n      } else if (ch === '\"') {\n        inString = false;\n      }\n    } else {\n      if (ch === '\"') inString = true;\n      else if (ch === '[') depth++;\n      else if (ch === ']') {\n        depth--;\n        if (depth === 0) {\n          endIdx = i;\n          break;\n        }\n      }\n    }\n  }\n\n  if (endIdx === -1) {\n    throw new Error(`Array JSON incompleto en la salida del AI Agent: ${cleaned.slice(0, 200)}`);\n  }\n\n  const slice = cleaned.slice(startIdx, endIdx + 1);\n  try {\n    const parsed = JSON.parse(slice);\n    if (!Array.isArray(parsed)) {\n      throw new Error('El JSON extraído no es un array');\n    }\n    return parsed;\n  } catch (err) {\n    throw new Error(`Error al parsear JSON del AI Agent: ${err.message}. Fragmento: ${slice.slice(0, 200)}`);\n  }\n}\n\nfunction addOneDay(dateStr) {\n  const [y, m, d] = dateStr.split('-').map(Number);\n  const dt = new Date(Date.UTC(y, m - 1, d + 1));\n  return dt.toISOString().slice(0, 10);\n}\n\nfor (const item of inputItems) {\n  const out = item.json.output;\n  if (out === undefined || out === null || out === '') continue;\n\n  const parsedEvents = extractJsonArray(out);\n  for (const ev of parsedEvents) {\n    if (!ev || typeof ev !== 'object') continue;\n    if (!ev.titulo || !ev.startDateTime) {\n      throw new Error(`Evento incompleto devuelto por AI Agent: ${JSON.stringify(ev)}`);\n    }\n\n    const allDay = ev.all_day === true || ev.all_day === 'true' || ev.all_day === 'yes';\n    let start = String(ev.startDateTime).trim();\n    let end = ev.endDateTime ? String(ev.endDateTime).trim() : '';\n\n    if (allDay) {\n      // Normalizar a YYYY-MM-DD para evitar desplazamientos de zona horaria\n      start = start.slice(0, 10);\n      end = end ? end.slice(0, 10) : addOneDay(start);\n      if (end <= start) {\n        end = addOneDay(start);\n      }\n    } else {\n      const startMs = Date.parse(start);\n      if (Number.isNaN(startMs)) {\n        throw new Error(`startDateTime inválido en evento \"${ev.titulo}\": ${start}`);\n      }\n      let endMs = end ? Date.parse(end) : NaN;\n      if (Number.isNaN(endMs) || endMs <= startMs) {\n        // Si falta o no es posterior, duración por defecto de 1 hora\n        end = new Date(startMs + 60 * 60 * 1000).toISOString();\n      }\n    }\n\n    let descripcion = ev.descripcion ? String(ev.descripcion).trim() : '';\n    if (!descripcion.startsWith('[N8N]')) {\n      descripcion = `[N8N] ${descripcion}`.trim();\n    }\n\n    eventosParseados.push({\n      titulo: String(ev.titulo).trim(),\n      startDateTime: start,\n      endDateTime: end,\n      all_day: allDay,\n      descripcion,\n      timeZone: ev.timeZone || 'Europe/Madrid',\n    });\n  }\n}\n\n// Devolver un item por cada evento para que Google Calendar los cree\nreturn eventosParseados.map(evento => ({ json: evento }));"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -121,15 +88,15 @@
       "parameters": {
         "conditions": {
           "options": {
-            "caseSensitive": true,
+            "caseSensitive": false,
             "leftValue": "",
             "typeValidation": "strict",
             "version": 2
           },
           "conditions": [
-           {
+            {
               "id": "4c14e948-67d8-4dad-841c-8d8ce6b7ff24",
-              "leftValue": "={{ $json.from }}",
+              "leftValue": "={{ $json.from ?? '' }}",
               "rightValue": "@educa.madrid.org",
               "operator": {
                 "type": "string",
@@ -138,7 +105,7 @@
             },
             {
               "id": "90dd5a05-0fe5-4798-8e1e-d4b073ee97fd",
-              "leftValue": "={{ $json.from }}",
+              "leftValue": "={{ $json.from ?? '' }}",
               "rightValue": "noreply.raices@madrid.org",
               "operator": {
                 "type": "string",
@@ -158,8 +125,7 @@
       ],
       "id": "7aec935c-10cd-4f8e-a732-42864bd5e481",
       "name": "Filter",
-      "retryOnFail": true,
-      "onError": "continueErrorOutput"
+      "retryOnFail": true
     }
   ],
   "pinData": {},
@@ -197,17 +163,6 @@
         ]
       ]
     },
-    "Structured Output Parser": {
-      "ai_outputParser": [
-        [
-          {
-            "node": "AI Agent",
-            "type": "ai_outputParser",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Code1": {
       "main": [
         [
@@ -231,15 +186,10 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "c95756fd-d0ad-4450-ad60-5bbf793a46f5",
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "72d8aeaf0f4f9c16f21101f70b416c96ccb03a15c70a70f8eed4db2756f04b09"
-  },
-  "id": "1M05hKeduoYpq2ki",
+  "meta": {},
   "tags": []
 }

@@ -1,0 +1,25 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Google OAuth / Service Account credentials & keys
+*client_secret*.json
+*service_account*.json
+*credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local databases, backups & logs
+*.sqlite
+*.sqlite*
+*.db
+*.bak*
+*.backup
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
